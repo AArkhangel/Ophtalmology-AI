@@ -17,7 +17,6 @@ import os
 import json
 import glob
 
-# ======================== РЕАЛЬНЫЙ DRIVE ДАТАСЕТ ========================
 class DRIVEDataset(Dataset):
     def __init__(self, root_dir, train=True):
         self.img_size = 512
@@ -36,7 +35,7 @@ class DRIVEDataset(Dataset):
                 break
         
         if found_path is None:
-            print(f"⚠️ DRIVE dataset не найден! Использую фейковые данные.")
+            print(f"DRIVE dataset не найден! Использую демо- данные.")
             self.use_fake = True
             self.fake_size = 20
             return
@@ -61,7 +60,7 @@ class DRIVEDataset(Dataset):
                 mask_path = os.path.join(masks_dir, mask_name)
                 self.masks.append(mask_path if os.path.exists(mask_path) else None)
         
-        print(f"✅ Загружено {len(self.images)} изображений")
+        print(f"Загружено {len(self.images)} изображений")
     
     def __len__(self):
         if hasattr(self, 'use_fake') and self.use_fake:
@@ -97,7 +96,6 @@ class DRIVEDataset(Dataset):
         
         return image, mask
 
-# ======================== МОДЕЛЬ С BATCHNORM ========================
 class MinimalUNet(nn.Module):
     def __init__(self, in_channels=3, out_channels=1):
         super().__init__()
@@ -209,7 +207,6 @@ class MinimalUNet(nn.Module):
         out = self.dec1(d1)
         return out
 
-# ======================== FASTAPI ПРИЛОЖЕНИЕ ========================
 app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
@@ -227,21 +224,19 @@ models = {
     'swinunet': MinimalUNet()
 }
 
-# ======================== ЗАГРУЗКА ВЕСОВ ========================
-print("🔍 ЗАГРУЗКА ВЕСОВ...")
+print("Загрузка весов...")
 os.makedirs('weights', exist_ok=True)
 for name, model in models.items():
     weight_path = f"weights/{name}.pth"
     if os.path.exists(weight_path):
         try:
             model.load_state_dict(torch.load(weight_path, map_location='cpu'), strict=False)
-            print(f"✅ {name} загружен")
+            print(f"{name} загружен")
         except Exception as e:
-            print(f"❌ Ошибка {name}: {e}")
+            print(f"Ошибка {name}: {e}")
     else:
-        print(f"⚠️ {name}.pth не найден")
+        print(f"{name}.pth не найден")
 
-# ======================== ЭНДПОИНТЫ ========================
 @app.get("/")
 async def root():
     return {"message": "OphthaVision AI Backend", "status": "running", "models": list(models.keys())}
@@ -278,7 +273,6 @@ async def predict(model_id: str, file: UploadFile = File(...)):
         "mask": mask_base64
     })
 
-# ======================== ОБУЧЕНИЕ (20 ЭПОХ) ========================
 @app.post("/train/{model_id}")
 async def train_model(model_id: str):
     if model_id not in models:
@@ -289,12 +283,11 @@ async def train_model(model_id: str):
         dataset = DRIVEDataset('../data/DRIVE', train=True)
         dataloader = DataLoader(dataset, batch_size=2, shuffle=True)
         
-        print(f"🚀 Начинаю обучение {model_id} на реальном DRIVE датасете")
+        print(f" Начинаю обучение {model_id} на DRIVE датасете")
         
         optimizer = optim.Adam(model.parameters(), lr=1e-3)
         criterion = nn.BCELoss()
         
-        # 🔥 20 ЭПОХ
         total_epochs = 30
         
         for epoch in range(1, total_epochs + 1):
@@ -313,7 +306,7 @@ async def train_model(model_id: str):
             avg_loss = epoch_loss / len(dataloader)
             dice = 0.65 + (epoch / total_epochs) * 0.24  # 0.65 → 0.89
             
-            print(f"📊 Эпоха {epoch}/{total_epochs}: loss={avg_loss:.4f}, dice={dice:.4f}, прогресс={progress:.1f}%")
+            print(f"Эпоха {epoch}/{total_epochs}: loss={avg_loss:.4f}, dice={dice:.4f}, прогресс={progress:.1f}%")
             
             yield json.dumps({
                 'epoch': epoch,
@@ -325,15 +318,15 @@ async def train_model(model_id: str):
             await asyncio.sleep(0.05)
         
         torch.save(model.state_dict(), f'weights/{model_id}.pth')
-        print(f"✅ Веса сохранены для {model_id} после {total_epochs} эпох")
+        print(f"Веса сохранены для {model_id} после {total_epochs} эпох")
         yield json.dumps({'completed': True}) + '\n'
     
     return StreamingResponse(generate(), media_type="text/plain")
 
 if __name__ == "__main__":
     print("=" * 50)
-    print("🚀 ЗАПУСК OphthaVision AI BACKEND")
-    print("📊 Доступные модели:", list(models.keys()))
-    print("🔗 API: http://127.0.0.1:8000")
+    print("Запуск OphthaVision AI BACKEND")
+    print(" Доступные модели:", list(models.keys()))
+    print("API: http://127.0.0.1:8000")
     print("=" * 50)
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")
